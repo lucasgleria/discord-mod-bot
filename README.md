@@ -27,7 +27,7 @@ A self-hosted Discord bot that handles all moderation for a single private serve
 - **Discord:** discord.js v14 (slash commands, buttons, modals)
 - **Data:** SQLite with better-sqlite3 and drizzle-orm
 - **Quality:** Vitest (test-driven development), Biome (lint and format), GitHub Actions CI
-- **Hosting:** Docker Compose on a Linux VPS
+- **Hosting:** Docker Compose on a Linux VPS: Oracle Cloud Always Free for now (zero cost), a paid VPS later if needed
 
 ## Team and workflow
 

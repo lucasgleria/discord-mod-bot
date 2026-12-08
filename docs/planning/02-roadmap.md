@@ -15,7 +15,7 @@ framework and architecture. **P2** is the beginner, and P2's tasks carry more gu
 | 1 Protection | [05-phase-1-p2-automod-antiraid.md](05-phase-1-p2-automod-antiraid.md) | — | Automod filters + service, `/automod`, channel lock, anti-raid, verification |
 | 2 Escalation + appeals | [06-phase-2-p1-escalation-appeals.md](06-phase-2-p1-escalation-appeals.md) | Warning escalation, ban appeals | — |
 | 2 Modmail + roles | [07-phase-2-p2-modmail-rolemenus.md](07-phase-2-p2-modmail-rolemenus.md) | — | Modmail tickets, role menus |
-| 3 Release | [08-phase-3-release.md](08-phase-3-release.md) | VPS deploy, backups | Setup docs, commands docs, QA checklist (both run it) |
+| 3 Release | [08-phase-3-release.md](08-phase-3-release.md) | VPS deploy (Oracle Cloud Always Free), backups | Setup docs, commands docs, QA checklist (both run it) |
 
 ## Dependency graph (what blocks what)
 

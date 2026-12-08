@@ -36,7 +36,7 @@ text) is written in English.
 | Tests | `vitest` |
 | Lint + format | `@biomejs/biome` |
 | Package manager | npm |
-| Hosting | Linux VPS, Docker + Docker Compose |
+| Hosting | Linux VPS, Docker + Docker Compose: Oracle Cloud Always Free (see §10.1) |
 | Source control | Private GitHub repo, PRs, GitHub Actions CI |
 
 ## 4. Architecture
@@ -343,6 +343,37 @@ removes rules and sets the decay. Thresholds are unique integers 1–50.
 - CI on every PR: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`.
 - `main` is protected: one approval from the other person and green CI required.
 - Deploy: `git pull && docker compose up -d --build` on the VPS via `scripts/deploy.sh`.
+
+### 10.1 Hosting choice: zero cost
+
+The project has no budget: it must run for free until there is a reason to pay. The VPS is
+an **Oracle Cloud Infrastructure (OCI) Always Free** instance.
+
+- Shape: `VM.Standard.A1.Flex` (ARM, Ampere), 1 OCPU and 6 GB RAM, Ubuntu 24.04, default
+  boot volume. This is well inside the Always Free limits (4 OCPU, 24 GB RAM, 200 GB block
+  storage in total), so nothing is ever billed.
+- Fallback if A1 has no capacity in the home region: `VM.Standard.E2.1.Micro` (x86, 1 GB RAM,
+  also Always Free) with a 2 GB swap file so `docker compose up --build` does not run out of
+  memory.
+- ARM is fine for this stack: `node:22-bookworm-slim` is multi-arch, and the image is built on
+  the VPS itself, so `better-sqlite3` gets the right native binary.
+- Sign-up asks for a credit card to verify identity; Always Free resources are not charged.
+  Rule: never create a resource that is not marked "Always Free", and set a budget alert at
+  any amount above zero.
+- The home region is chosen at sign-up and cannot be changed (São Paulo or Vinhedo are the
+  closest). A1 capacity can be scarce; if creating the instance fails with "out of capacity",
+  retry later or use the E2.1.Micro fallback.
+- Risk: Oracle may stop Always Free instances it considers idle (very low CPU, network and
+  memory use over 7 days), and a moderation bot is mostly idle. Mitigations: the bot keeps
+  running if the instance is restarted (`restart: unless-stopped`); daily backups make a
+  rebuild cheap; upgrading the account to Pay As You Go removes idle reclamation and still
+  costs nothing while only Always Free resources are used. Check Oracle's current Always Free
+  terms before provisioning, as they can change.
+- Oracle's Ubuntu images ship their own `iptables` rules and every subnet has a security
+  list. Inbound traffic is restricted there (SSH only); `ufw` is not used on OCI.
+- Moving to a paid VPS later needs no code change: the deploy is plain Ubuntu + Docker.
+  Provision the new server with the same steps, copy `.env` and the latest backup, run
+  `scripts/deploy.sh`, then delete the OCI instance.
 
 ## 11. Documentation
 

@@ -4,7 +4,7 @@
 
 **Goal:** The bot runs 24/7 on the VPS against the real server, with backups, complete documentation and a passed QA checklist.
 
-**Architecture:** Docker Compose on a Linux VPS, deployed by a script that pulls `main` and rebuilds. A cron job backs up the SQLite file daily. A test makes sure every registered command is documented.
+**Architecture:** Docker Compose on a Linux VPS (Oracle Cloud Always Free, zero cost; spec §10.1), deployed by a script that pulls `main` and rebuilds. A cron job backs up the SQLite file daily. A test makes sure every registered command is documented.
 
 **Tech Stack:** As in Phase 0, plus Ubuntu 24.04 LTS, Docker Engine, cron, `sqlite3` CLI.
 
@@ -15,6 +15,7 @@
 - All docs and scripts are in English.
 - The production token exists only in `/opt/modbot/.env` on the VPS (mode `600`), never in the repo or CI.
 - The container runs as the non-root `node` user; the VPS accepts SSH keys only and the firewall allows SSH only (the bot needs no inbound ports).
+- Zero cost: only resources marked "Always Free" in Oracle Cloud are created; a budget alert warns about any charge.
 - Backups: daily at 03:00 server time, `sqlite3 .backup` (safe with WAL), 14 days kept.
 - Deploys happen only from `main` with green CI.
 
@@ -24,6 +25,7 @@
 - Disk fills up with old images or backups → D1 script prunes images, backup script deletes files older than 14 days.
 - A restore from backup actually works → D1 restore drill.
 - A command added later but never documented → D2 test fails.
+- Oracle stops the instance as idle, or the region has no A1 capacity → spec §10.1 fallbacks; the backups make a rebuild cheap.
 - First start on the real server with no settings → bot runs with defaults and logs nothing to unset channels → D3 checklist item.
 
 ---
@@ -39,13 +41,14 @@
   - `scripts/backup.sh` — `set -euo pipefail`; `mkdir -p /opt/modbot/backups`; `sqlite3 /opt/modbot/data/bot.db ".backup '/opt/modbot/backups/bot-$(date +%F).db'"`; `find /opt/modbot/backups -name 'bot-*.db' -mtime +14 -delete`.
 
 - [ ] **Step 1: Write the scripts** and check syntax: `bash -n scripts/deploy.sh scripts/backup.sh` → Expected: no output.
-- [ ] **Step 2: Provision the VPS** (record every command in `docs/deployment.md`): Ubuntu 24.04; create user `modbot` in the `docker` group; SSH keys only (`PasswordAuthentication no`); `ufw allow OpenSSH && ufw enable`; install Docker Engine + Compose plugin and `sqlite3`; enable unattended security upgrades.
+- [ ] **Step 2a: Create the Oracle Cloud instance** (spec §10.1; record every choice in `docs/deployment.md`): create the OCI account and pick the home region; create a budget alert; create a `VM.Standard.A1.Flex` instance (1 OCPU, 6 GB, Ubuntu 24.04, "Always Free eligible") with your SSH public key; make sure the subnet's security list allows inbound TCP 22 only. If A1 is out of capacity, use `VM.Standard.E2.1.Micro` and add a 2 GB swap file.
+- [ ] **Step 2b: Provision the VPS** (record every command in `docs/deployment.md`): Ubuntu 24.04; create user `modbot` in the `docker` group; SSH keys only (`PasswordAuthentication no`); keep Oracle's default `iptables` rules (SSH only) instead of `ufw`; install Docker Engine + Compose plugin and `sqlite3`; enable unattended security upgrades.
 - [ ] **Step 3: Install the bot:** read-only GitHub deploy key for `modbot`; clone to `/opt/modbot`; create `.env` from `.env.example` with the **production** application's token/IDs (`NODE_ENV=production`); `chmod 600 .env`; run `scripts/deploy.sh`.
 - [ ] **Step 4: Verify** `docker compose ps` → Expected: `bot` is `running`; logs show `ready`; `/ping` answers on the real server.
 - [ ] **Step 5: Graceful stop check:** `docker compose restart bot` → Expected: logs show shutdown then `ready`, no stack trace.
 - [ ] **Step 6: Backups:** crontab for `modbot`: `0 3 * * * /opt/modbot/scripts/backup.sh >> /opt/modbot/backups/backup.log 2>&1`; run it once by hand → Expected: `backups/bot-<today>.db` exists.
 - [ ] **Step 7: Restore drill** (documented): stop the bot, copy a backup over `data/bot.db`, delete `bot.db-wal`/`bot.db-shm`, start, `/config view` shows the backed-up settings.
-- [ ] **Step 8: Finish `docs/deployment.md`:** provisioning, install, deploy, logs (`docker compose logs -f bot`), backup/restore, rotating the token.
+- [ ] **Step 8: Finish `docs/deployment.md`:** Oracle Cloud setup, provisioning, install, deploy, logs (`docker compose logs -f bot`), backup/restore, rotating the token.
 - [ ] **Step 9: Commit** `chore: add deploy and backup scripts with deployment guide`.
 
 ---
@@ -106,7 +109,7 @@ test("every command and subcommand is documented", () => {
 
 ## Phase 3 exit criteria
 
-- [ ] Bot online 24/7 on the VPS against the real server.
+- [ ] Bot online 24/7 on the Oracle Cloud Always Free VPS against the real server, at zero cost.
 - [ ] Backups run nightly and a restore was tested.
 - [ ] All docs complete; the commands-doc test passes.
 - [ ] QA checklist passed; `v1.0.0` tagged.
