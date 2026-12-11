@@ -27,7 +27,7 @@ A self-hosted Discord bot that handles all moderation for a single private serve
 - **Discord:** discord.js v14 (slash commands, buttons, modals)
 - **Data:** SQLite with better-sqlite3 and drizzle-orm
 - **Quality:** Vitest (test-driven development), Biome (lint and format), GitHub Actions CI
-- **Hosting:** Docker Compose on a Linux VPS: Oracle Cloud Always Free for now (zero cost), a paid VPS later if needed
+- **Hosting:** [Wispbyte](https://wispbyte.com) free plan (512 MB RAM, 1 GB disk, zero cost); releases are zip files built by GitHub Actions
 
 ## Team and workflow
 
@@ -42,17 +42,17 @@ Work happens on one branch per task (`p1/<task-id>-<slug>` or `p2/<task-id>-<slu
 
 | Phase | P1 | P2 | Release |
 |---|---|---|---|
-| **0. Foundation** | Scaffold, CI, framework, permissions, scheduler, Docker | Database, settings, cases, `/config` | `v0.1.0` |
+| **0. Foundation** | Scaffold, CI, framework, permissions, scheduler, Wispbyte smoke deploy | Database, settings, cases, `/config` | `v0.1.0` |
 | **1. Core features** | Moderation commands, cases, temp bans, logging | Automod, channel lock, anti-raid, verification | `v0.2.0` |
-| **2. Extras** | Warning escalation, ban appeals | Modmail tickets, role menus | `v0.3.0` |
-| **3. Release** | VPS deploy, backups | Setup and command docs | `v1.0.0` |
+| **2. Extras** | Warning escalation, ban appeals | Modmail tickets, role menus, database backups | `v0.3.0` |
+| **3. Release** | Production deploy on Wispbyte | Setup and command docs | `v1.0.0` |
 
 ## Getting started
 
 Development has not started yet. Task F1 replaces this section with the real setup commands. Until then:
 
 1. Read the [design spec](docs/planning/01-design-spec.md) and the [roadmap](docs/planning/02-roadmap.md).
-2. Complete **F0: Developer setup** in the roadmap: create your own dev bot application, join the shared test server, install Node.js 22, Git and Docker.
+2. Complete **F0: Developer setup** in the roadmap: create your own dev bot application, join the shared test server, install Node.js 22 and Git.
 3. Pick up your first task in [Phase 0](docs/planning/03-phase-0-foundation.md): P1 starts with **F1**; P2 starts with **F7** once F1 is merged.
 
 ## Documentation

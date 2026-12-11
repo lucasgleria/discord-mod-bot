@@ -10,21 +10,21 @@ framework and architecture. **P2** is the beginner, and P2's tasks carry more gu
 
 | Phase | Plan file | P1 | P2 |
 |---|---|---|---|
-| 0 Foundation | [03-phase-0-foundation.md](03-phase-0-foundation.md) | Scaffold, CI, env, logger, permissions, framework, client, scheduler, Docker | Duration utils, database + schema, settings + ConfigService, cases repository, `/config` |
+| 0 Foundation | [03-phase-0-foundation.md](03-phase-0-foundation.md) | Scaffold, CI, env, logger, permissions, framework, client, scheduler, release workflow, Wispbyte smoke deploy (F12) | Duration utils, database + schema, settings + ConfigService, cases repository, `/config` |
 | 1 Core moderation | [04-phase-1-p1-moderation-logging.md](04-phase-1-p1-moderation-logging.md) | Moderation service + commands, cases, purge/slowmode, tempbans, logging | — |
 | 1 Protection | [05-phase-1-p2-automod-antiraid.md](05-phase-1-p2-automod-antiraid.md) | — | Automod filters + service, `/automod`, channel lock, anti-raid, verification |
 | 2 Escalation + appeals | [06-phase-2-p1-escalation-appeals.md](06-phase-2-p1-escalation-appeals.md) | Warning escalation, ban appeals | — |
-| 2 Modmail + roles | [07-phase-2-p2-modmail-rolemenus.md](07-phase-2-p2-modmail-rolemenus.md) | — | Modmail tickets, role menus |
-| 3 Release | [08-phase-3-release.md](08-phase-3-release.md) | VPS deploy (Oracle Cloud Always Free), backups | Setup docs, commands docs, QA checklist (both run it) |
+| 2 Modmail + roles | [07-phase-2-p2-modmail-rolemenus.md](07-phase-2-p2-modmail-rolemenus.md) | — | Modmail tickets, role menus, database backups |
+| 3 Release | [08-phase-3-release.md](08-phase-3-release.md) | Production deploy on Wispbyte (free plan) | Setup docs, commands docs, QA checklist (both run it) |
 
 ## Dependency graph (what blocks what)
 
 ```
-F1 scaffold (P1) ─┬─> F2..F6 (P1)
+F1 scaffold (P1) ─┬─> F2..F6 (P1) ──> F12 Wispbyte smoke deploy (P1, needs F11)
                   └─> F7..F10 (P2) ──> F11 /config (P2, also needs F4)
 F4 contracts + router (P1) ──> every command/handler task in phases 1–2
 F8 schema (P2) ──> every repository task in phases 1–2
-Phase 0 merged ──> Phase 1 (P1 and P2 in parallel)
+Phase 0 merged and F12 passed ──> Phase 1 (P1 and P2 in parallel)
 P1 M1 ModerationService (real) ── not blocking: P2 codes against the F4 interface + fakes
 Phase 1 merged ──> Phase 2 (P1 and P2 in parallel)
 Phase 2 merged ──> Phase 3
@@ -43,7 +43,7 @@ slash commands, buttons and modals.
 - [ ] Each person creates a personal **dev bot application** at https://discord.com/developers/applications, enables the **Server Members** and **Message Content** privileged intents, and keeps the token private.
 - [ ] P1 creates a private **test server**, invites both dev bots with the permissions listed in spec §5, and creates roles `Admin`, `Moderator`, `Member`, `Muted-Test`, plus a second account or friend to act as a target.
 - [ ] P1 creates the private GitHub repo `discord-moderation-bot` and adds P2 as collaborator.
-- [ ] Both install Node.js 22 LTS, Git, Docker Desktop, and VS Code with the Biome extension.
+- [ ] Both install Node.js 22 LTS, Git, and VS Code with the Biome extension. No Docker is needed: production runs on Wispbyte as a plain Node.js app (spec §10).
 
 ## Git workflow (applies to every task)
 
@@ -60,7 +60,8 @@ slash commands, buttons and modals.
 |---|---|---|
 | `src/core/**`, `src/index.ts` | P1 | P2 may add one line to register a feature in `src/features/index.ts` |
 | `src/db/**`, `src/services/config.ts`, `src/utils/**` | P2 | |
-| `src/features/config`, `automod`, `locks`, `antiraid`, `verification`, `modmail`, `rolemenus` | P2 | |
+| `src/features/config`, `automod`, `locks`, `antiraid`, `verification`, `modmail`, `rolemenus`, `backups` | P2 | |
 | `src/features/moderation`, `logging`, `escalation`, `appeals` | P1 | |
 | `src/features/index.ts` | both | append-only list of features; trivial conflicts |
 | `docs/commands.md` | both | each person edits only their own sections |
+| `.github/workflows/**`, `docs/deployment.md`, the Wispbyte account | P1 | P2 gets panel access as a sub-user if Wispbyte allows it |

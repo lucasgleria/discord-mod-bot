@@ -4,7 +4,7 @@
 
 **Goal:** A running bot skeleton: it connects to the test server, answers `/ping`, persists settings and cases in SQLite, and has the shared framework every feature plugs into.
 
-**Architecture:** P1 builds the framework (env, logger, permissions, command/component/event routing, scheduler, client, Docker). P2 builds persistence (database, schema, settings, cases) and the first real command, `/config`. Features talk only through `src/core/contracts.ts`.
+**Architecture:** P1 builds the framework (env, logger, permissions, command/component/event routing, scheduler, client, release packaging and a smoke deploy to Wispbyte). P2 builds persistence (database, schema, settings, cases) and the first real command, `/config`. Features talk only through `src/core/contracts.ts`.
 
 **Tech Stack:** Node.js 22, TypeScript 5 (strict, ESM, `moduleResolution: "Bundler"`), discord.js 14, better-sqlite3, drizzle-orm/drizzle-kit, zod, pino, vitest, biome, tsup, tsx.
 
@@ -27,13 +27,13 @@
 - A reason or setting value containing `@everyone` / `<@&role>` echoed by the bot must not ping anyone → client `allowedMentions` test in F6.
 - A settings row that is corrupt JSON or missing newer keys (after an upgrade) must load as defaults/merged defaults, never crash or overwrite → tests in F9.
 - A handler that throws after `deferReply()` must still show the error (via `editReply`) → router test in F5.
-- `DATABASE_PATH` pointing into a folder that does not exist yet (fresh VPS) must be created → test in F8.
+- `DATABASE_PATH` pointing into a folder that does not exist yet (fresh server) must be created → test in F8.
 - A scheduled job that throws or runs longer than its interval must not stop or overlap itself → scheduler tests in F4.
 
 ## Task order and dependencies
 
 ```
-P1: F1 ──> F2 ──> F3 ──> F4 ──> F5 (needs F9, F10) ──> F6 (needs F8)
+P1: F1 ──> F2 ──> F3 ──> F4 ──> F5 (needs F9, F10) ──> F6 (needs F8) ──> F12 (needs F11)
 P2:        F7 ──> F8 ──> F9 ──> F10 ──────────────────> F11 (needs F5)
 ```
 F1 must merge before anyone else starts. If P2 is behind when P1 reaches F5, P1 reviews or pairs on F9/F10 first.
@@ -173,10 +173,10 @@ test("non-member target", () => expect(checkHierarchy({ ...base, target: null })
 
 ---
 
-### Task F4 [P1]: Scheduler and Docker image
+### Task F4 [P1]: Scheduler and production build
 
 **Files:**
-- Create: `src/core/scheduler.ts`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`
+- Create: `src/core/scheduler.ts`
 - Test: `tests/core/scheduler.test.ts`
 
 **Interfaces:**
@@ -223,9 +223,8 @@ test("does not overlap a slow run", async () => {
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement** with one `setInterval` per job and a `running` flag per job.
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Docker.** Multi-stage `Dockerfile` on `node:22-bookworm-slim`: build stage `npm ci` + `npm run build`; runtime stage `npm ci --omit=dev`, copy `dist/` and `drizzle/`, `USER node`, `WORKDIR /app`, `CMD ["node","dist/index.js"]`. `docker-compose.yml`: service `bot`, `build: .`, `restart: unless-stopped`, `env_file: .env`, `volumes: ["./data:/app/data"]`. `.dockerignore`: `node_modules dist data .env .git`.
-- [ ] **Step 6: Verify** `docker build -t modbot .` → Expected: build succeeds.
-- [ ] **Step 7: Commit** `feat: add job scheduler and docker setup`.
+- [ ] **Step 5: Verify the production build** (this is what runs on Wispbyte, spec §10): `npm run build`, then `node dist/index.js` with no `.env` → Expected: `dist/index.js` exists and the bundle runs (it prints `bot starting` now; after F2/F6 it prints the env error and exits 1).
+- [ ] **Step 6: Commit** `feat: add job scheduler`.
 
 ---
 
@@ -348,7 +347,7 @@ Depends on F5 and F8.
 - Produces:
   - `createClient(): Client` — intents and partials from spec §5, `allowedMentions: { parse: [] }`.
   - `registerCommands(env: Env, features: Feature[]): Promise<void>` — `REST.put(Routes.applicationGuildCommands(clientId, guildId), { body })`; throws if two commands share a name.
-  - `src/index.ts` startup order: `loadEnv` (on `EnvError` print and `process.exit(1)`) → `createLogger` → `createDatabase(env.DATABASE_PATH)` → build `BotContext` (services from `createStubServices()` for now) → `registerCommands` → register event handlers from all features (`once` vs `on`, each wrapped in try/catch + log) → `client.on("interactionCreate", router)` → `client.login` → on `ready` start `Scheduler` with all feature jobs → `process.on("unhandledRejection", log)` → `SIGTERM`/`SIGINT`: stop scheduler, `client.destroy()`, close DB, exit 0.
+  - `src/index.ts` startup order: `process.loadEnvFile()` inside try/catch (a missing `.env` is fine: on Wispbyte the variables may come from the panel) → `loadEnv` (on `EnvError` print and `process.exit(1)`) → `createLogger` → `createDatabase(env.DATABASE_PATH)` → build `BotContext` (services from `createStubServices()` for now) → `registerCommands` → register event handlers from all features (`once` vs `on`, each wrapped in try/catch + log) → `client.on("interactionCreate", router)` → `client.login` → on `ready` start `Scheduler` with all feature jobs → `process.on("unhandledRejection", log)` → `SIGTERM`/`SIGINT`: stop scheduler, `client.destroy()`, close DB, exit 0.
   - `/ping` (everyone): ephemeral `"Pong! Gateway latency: <n> ms"`.
 
 - [ ] **Step 1: Write failing tests**
@@ -694,10 +693,41 @@ test("/config roles add twice fails", async () => {
 
 ---
 
+### Task F12 [P1]: Wispbyte smoke deploy
+
+Proves the free host can run this stack **before** any feature depends on it (spec §10.1 lists what is not confirmed yet). Depends on F11.
+
+**Files:**
+- Create: `.github/workflows/release.yml`, `docs/deployment.md`
+
+**Interfaces:**
+- Produces:
+  - `release.yml`: on push of tags `v*`; `permissions: contents: write`; steps `npm ci`, `npm run check`, `npm run build`, `zip -r "modbot-$GITHUB_REF_NAME.zip" dist drizzle package.json package-lock.json`, then `gh release create "$GITHUB_REF_NAME" "modbot-$GITHUB_REF_NAME.zip" --generate-notes` with `GH_TOKEN: ${{ github.token }}`.
+  - `docs/deployment.md` (first version): how to create the server, upload and extract a release, install dependencies, set `.env`, start, read logs, and the answers to the checks below.
+
+- [ ] **Step 1: Write `release.yml`**, push it with tag `v0.1.0-rc.1` → Expected: a GitHub Release with `modbot-v0.1.0-rc.1.zip` attached.
+- [ ] **Step 2: Create the Wispbyte account** (P1 owns it): turn on 2FA; set a recurring 13-day login reminder. Create one free Node.js server; pick Node 22 if the panel offers a version choice.
+- [ ] **Step 3: Deploy the release:** upload the zip (file manager, SFTP or Git: use what the panel offers), extract it into the server root, run `npm ci --omit=dev`, create `.env` with **your dev bot's** token and the test server IDs (`NODE_ENV=production`), set the startup command to `node dist/index.js`, start.
+- [ ] **Step 4: Check each open question from spec §10.1 and record the answer in `docs/deployment.md`:**
+  - Node version actually used (`node -v` in the console or the startup log) → Expected: 22.x.
+  - `better-sqlite3` installed and the bot logs `ready` → `/ping` answers on the test server.
+  - Persistence: `/config logs moderation #mod-log`, stop and start the server, `/config view` → still set.
+  - Redeploy keeps data: upload and extract the same zip again → setting still there.
+  - Graceful stop: the panel's stop button produces the bot's shutdown log line (SIGTERM handled).
+  - Crash restart: does the panel restart the process after it exits with code 1? (Test by temporarily breaking `.env`.)
+  - Memory: the panel's usage graph after 10 minutes idle → Expected: under 350 MB.
+  - Disk: total usage → Expected: well under 1 GB.
+  - Sub-users: can P2 be added to the server?
+- [ ] **Step 5: Decide.** All checks pass → continue with Phase 1. `better-sqlite3` fails or `data/` is lost → stop, open an issue, and revisit spec §10.1 with P2 before writing more features.
+- [ ] **Step 6: Stop the server** until Phase 3 (the free plan allows one bot per server, and you keep using your dev bot locally).
+- [ ] **Step 7: Commit** `chore: add release workflow and first deployment guide`.
+
+---
+
 ## Phase 0 exit criteria
 
 - [ ] `npm run check` green on `main`; CI green.
 - [ ] Bot runs locally for both developers with their own dev tokens.
 - [ ] `/ping` and `/config` work on the test server; settings survive a restart.
-- [ ] `docker build` succeeds.
+- [ ] The Wispbyte smoke deploy (F12) passed every check, recorded in `docs/deployment.md`.
 - [ ] Tag `v0.1.0`.

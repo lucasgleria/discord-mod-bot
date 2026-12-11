@@ -2,54 +2,48 @@
 
 > **How to read this plan:** do the tasks in the order shown. Each step is a checkbox (`- [ ]`) you tick as you go. Every task names its owner, P1 or P2. Read [01-design-spec.md](01-design-spec.md) and [02-roadmap.md](02-roadmap.md) first.
 
-**Goal:** The bot runs 24/7 on the VPS against the real server, with backups, complete documentation and a passed QA checklist.
+**Goal:** The bot runs 24/7 on the Wispbyte free plan against the real server, with daily backups, complete documentation and a passed QA checklist.
 
-**Architecture:** Docker Compose on a Linux VPS (Oracle Cloud Always Free, zero cost; spec §10.1), deployed by a script that pulls `main` and rebuilds. A cron job backs up the SQLite file daily. A test makes sure every registered command is documented.
+**Architecture:** One Wispbyte free Node.js server (spec §10.1), already proven in Phase 0 task F12. Releases are zip files built by GitHub Actions and uploaded through the Wispbyte panel. The bot backs up its own database (Phase 2 task B1). A test makes sure every registered command is documented.
 
-**Tech Stack:** As in Phase 0, plus Ubuntu 24.04 LTS, Docker Engine, cron, `sqlite3` CLI.
+**Tech Stack:** As in Phase 0, plus the Wispbyte client panel and GitHub Releases.
 
 **Spec:** [01-design-spec.md](01-design-spec.md) (§10, §11)
 
 ## Global Constraints
 
-- All docs and scripts are in English.
-- The production token exists only in `/opt/modbot/.env` on the VPS (mode `600`), never in the repo or CI.
-- The container runs as the non-root `node` user; the VPS accepts SSH keys only and the firewall allows SSH only (the bot needs no inbound ports).
-- Zero cost: only resources marked "Always Free" in Oracle Cloud are created; a budget alert warns about any charge.
-- Backups: daily at 03:00 server time, `sqlite3 .backup` (safe with WAL), 14 days kept.
-- Deploys happen only from `main` with green CI.
+- All docs are in English.
+- The production token exists only on the Wispbyte server (`.env` file or panel environment variables), never in the repo or CI.
+- The Wispbyte account belongs to P1, has 2FA, and is never shared by password; P2 gets sub-user access if the panel allows it.
+- Zero cost: free plan only. Never buy an upgrade without both people agreeing first.
+- Someone with access logs in to Wispbyte at least every 14 days (P1 keeps a recurring 13-day reminder), or the server stops.
+- Memory under 350 MB of the 512 MB; disk well under 1 GB.
+- Only tagged releases from `main` with green CI are deployed.
 
 ## Review Focus
 
-- A deploy while the bot is mid-action: the container must stop gracefully (SIGTERM handled in F6) → D1 manual check.
-- Disk fills up with old images or backups → D1 script prunes images, backup script deletes files older than 14 days.
-- A restore from backup actually works → D1 restore drill.
+- Nobody logs in for 14 days and the server stops → recurring reminder, and staff report the bot offline → D1 step 6.
+- The Wispbyte account or free tier disappears → weekly off-site backup in the staff channel (B1) and the release zip make a move to another host quick → D1 restore drill.
+- A deploy overwrites the database → the release zip never contains `data/` or `.env` → D1 step 3 check.
 - A command added later but never documented → D2 test fails.
-- Oracle stops the instance as idle, or the region has no A1 capacity → spec §10.1 fallbacks; the backups make a rebuild cheap.
 - First start on the real server with no settings → bot runs with defaults and logs nothing to unset channels → D3 checklist item.
 
 ---
 
-### Task D1 [P1]: VPS deployment and backups
+### Task D1 [P1]: Production deploy on Wispbyte
 
 **Files:**
-- Create: `scripts/deploy.sh`, `scripts/backup.sh`, `docs/deployment.md`
+- Modify: `docs/deployment.md` (first version written in F12)
 
-**Interfaces:**
-- Produces:
-  - `scripts/deploy.sh` — `set -euo pipefail`; `cd /opt/modbot`; `git fetch origin main && git checkout main && git pull --ff-only`; `docker compose up -d --build`; `docker image prune -f`; `docker compose logs --tail 50 bot`.
-  - `scripts/backup.sh` — `set -euo pipefail`; `mkdir -p /opt/modbot/backups`; `sqlite3 /opt/modbot/data/bot.db ".backup '/opt/modbot/backups/bot-$(date +%F).db'"`; `find /opt/modbot/backups -name 'bot-*.db' -mtime +14 -delete`.
-
-- [ ] **Step 1: Write the scripts** and check syntax: `bash -n scripts/deploy.sh scripts/backup.sh` → Expected: no output.
-- [ ] **Step 2a: Create the Oracle Cloud instance** (spec §10.1; record every choice in `docs/deployment.md`): create the OCI account and pick the home region; create a budget alert; create a `VM.Standard.A1.Flex` instance (1 OCPU, 6 GB, Ubuntu 24.04, "Always Free eligible") with your SSH public key; make sure the subnet's security list allows inbound TCP 22 only. If A1 is out of capacity, use `VM.Standard.E2.1.Micro` and add a 2 GB swap file.
-- [ ] **Step 2b: Provision the VPS** (record every command in `docs/deployment.md`): Ubuntu 24.04; create user `modbot` in the `docker` group; SSH keys only (`PasswordAuthentication no`); keep Oracle's default `iptables` rules (SSH only) instead of `ufw`; install Docker Engine + Compose plugin and `sqlite3`; enable unattended security upgrades.
-- [ ] **Step 3: Install the bot:** read-only GitHub deploy key for `modbot`; clone to `/opt/modbot`; create `.env` from `.env.example` with the **production** application's token/IDs (`NODE_ENV=production`); `chmod 600 .env`; run `scripts/deploy.sh`.
-- [ ] **Step 4: Verify** `docker compose ps` → Expected: `bot` is `running`; logs show `ready`; `/ping` answers on the real server.
-- [ ] **Step 5: Graceful stop check:** `docker compose restart bot` → Expected: logs show shutdown then `ready`, no stack trace.
-- [ ] **Step 6: Backups:** crontab for `modbot`: `0 3 * * * /opt/modbot/scripts/backup.sh >> /opt/modbot/backups/backup.log 2>&1`; run it once by hand → Expected: `backups/bot-<today>.db` exists.
-- [ ] **Step 7: Restore drill** (documented): stop the bot, copy a backup over `data/bot.db`, delete `bot.db-wal`/`bot.db-shm`, start, `/config view` shows the backed-up settings.
-- [ ] **Step 8: Finish `docs/deployment.md`:** Oracle Cloud setup, provisioning, install, deploy, logs (`docker compose logs -f bot`), backup/restore, rotating the token.
-- [ ] **Step 9: Commit** `chore: add deploy and backup scripts with deployment guide`.
+- [ ] **Step 1: Create the production Discord application** (separate from both dev bots), enable the two privileged intents, and invite it to the real server with the permissions from spec §5.
+- [ ] **Step 2: Reuse the F12 server for production** (the free plan runs one bot per server): stop it, delete the `data/` folder left over from the smoke test, and replace `.env` with the production token and the real server's IDs (`NODE_ENV=production`).
+- [ ] **Step 3: Deploy the latest release:** push a tag (for example `v0.4.0`) → download `modbot-<tag>.zip` from the GitHub Release → upload and extract it on the server → confirm the zip has no `data/` or `.env` → `npm ci --omit=dev` → start.
+- [ ] **Step 4: Verify:** the console shows `ready`; `/ping` answers on the real server; after 10 minutes the panel shows memory under 350 MB.
+- [ ] **Step 5: Backups:** `/config backups #staff-backups` (a channel only admins can see) → within the hour `data/backups/bot-<today>.db` exists in the file manager and the first weekly copy is posted to the channel.
+- [ ] **Step 6: Keep it online:** P1 confirms the 13-day login reminder; if the panel supports sub-users, add P2. Agree in the staff channel that anyone who sees the bot offline pings P1.
+- [ ] **Step 7: Restore drill** (documented): download the latest backup, stop the server, upload it as `data/bot.db`, delete `data/bot.db-wal` and `data/bot.db-shm`, start, `/config view` shows the backed-up settings.
+- [ ] **Step 8: Finish `docs/deployment.md`:** account and 2FA, the login rule, deploying a release, logs (panel console), backups and restore, rotating the token, and moving to another host (plan B in spec §10.1: any Linux machine with Node.js 22, the same release zip, `.env` and latest backup).
+- [ ] **Step 9: Commit** `docs: complete the Wispbyte deployment guide`.
 
 ---
 
@@ -100,7 +94,7 @@ test("every command and subcommand is documented", () => {
   - A moderator cannot act on an admin; nobody can act on the owner or the bot.
   - Reason text `@everyone test` in `/warn` pings nobody.
   - Restart during a temp ban and during raid mode: both resume.
-- [ ] **Step 2: Run the checklist on the test server** against the Docker build (`docker compose up --build` locally). P1 runs the P2 features and P2 runs the P1 features, so each person tests code they did not write. File an issue per failure; fix on branches as usual.
+- [ ] **Step 2: Run the checklist on the test server** against the production build (`npm run build && npm start` locally). P1 runs the P2 features and P2 runs the P1 features, so each person tests code they did not write. File an issue per failure; fix on branches as usual.
 - [ ] **Step 3: Run the checklist items marked "real server"** after D1.
 - [ ] **Step 4: Tag the release:** `git tag v1.0.0 && git push origin v1.0.0`.
 - [ ] **Step 5: Commit** `docs: add QA checklist`.
@@ -109,7 +103,7 @@ test("every command and subcommand is documented", () => {
 
 ## Phase 3 exit criteria
 
-- [ ] Bot online 24/7 on the Oracle Cloud Always Free VPS against the real server, at zero cost.
-- [ ] Backups run nightly and a restore was tested.
+- [ ] Bot online 24/7 on the Wispbyte free plan against the real server, at zero cost.
+- [ ] Daily backups run, the weekly off-site copy arrives, and a restore was tested.
 - [ ] All docs complete; the commands-doc test passes.
 - [ ] QA checklist passed; `v1.0.0` tagged.

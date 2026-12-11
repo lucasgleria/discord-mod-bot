@@ -1,14 +1,14 @@
-# Phase 2 (P2) — Modmail Tickets and Role Menus Implementation Plan
+# Phase 2 (P2) — Modmail Tickets, Role Menus and Database Backups Implementation Plan
 
 > **How to read this plan:** do the tasks in the order shown. Each step is a checkbox (`- [ ]`) you tick as you go. Every task names its owner, P1 or P2. Read [01-design-spec.md](01-design-spec.md) and [02-roadmap.md](02-roadmap.md) first.
 
-**Goal:** Members can talk privately to staff by DMing the bot (each conversation becomes a ticket channel), and admins can publish button menus for self-assignable roles.
+**Goal:** Members can talk privately to staff by DMing the bot (each conversation becomes a ticket channel), and admins can publish button menus for self-assignable roles. The bot also backs up its own database every day, because the Wispbyte host has no cron (spec §10).
 
-**Architecture:** Two features, each with a repository, pure message builders (tested) and thin Discord handlers. Modmail hands DMs from non-members to `ctx.services.appeals.offerAppeal` (F5 contract; P1 implements it in E2, the stub returns `false` until then). Role menus reuse `checkAssignableRole` from A7.
+**Architecture:** Two features, each with a repository, pure message builders (tested) and thin Discord handlers, plus a scheduled backup job. Modmail hands DMs from non-members to `ctx.services.appeals.offerAppeal` (F5 contract; P1 implements it in E2, the stub returns `false` until then). Role menus reuse `checkAssignableRole` from A7.
 
 **Tech Stack:** As in Phase 0.
 
-**Spec:** [01-design-spec.md](01-design-spec.md) (§8.8, §8.10)
+**Spec:** [01-design-spec.md](01-design-spec.md) (§8.8, §8.10, §10)
 
 **Owner:** P2 for every task. Runs in parallel with the Phase 2 P1 plan.
 
@@ -21,6 +21,7 @@
 - Max 25 roles per menu, 5 buttons per row; role-menu button custom ID `rolemenu:<menuId>:<roleId>`.
 - Role assignability is checked when a role is added **and** on every click.
 - Replies to members are ephemeral, except relayed modmail messages.
+- Backups: one file per UTC day named `bot-YYYY-MM-DD.db` in `<folder of DATABASE_PATH>/backups`, 7 kept, weekly off-site upload only when the file is ≤ 8 MB.
 
 ## Review Focus
 
@@ -29,6 +30,7 @@
 - A staff message starting with `//` is not relayed; a user with closed DMs makes the bot tell staff → MM2 tests.
 - A role in a published menu later gains dangerous permissions or is moved above the bot → click refused → R1 test.
 - Clicking "Open ticket" twice → one ticket → MM1 test.
+- The bot restarts several times in one day: still exactly one backup for that day, and a day missed while offline is backed up at the next check → B1 tests.
 
 ---
 
@@ -251,8 +253,89 @@ Button tests (fake interaction with `guild.roles.cache.get`, `guild.members.me.r
 
 ---
 
+### Task B1: Database backups
+
+The hosting has no cron, so the bot backs itself up (spec §10).
+
+**Files:**
+- Create: `src/db/backup.ts`, `src/features/backups/backup-job.ts`, `src/features/backups/index.ts`
+- Modify: `src/services/settings-schema.ts` (add `backups`), `src/features/config/config-command.ts` and `src/features/config/format.ts` (add `/config backups`), `src/features/index.ts`, `docs/commands.md`
+- Test: `tests/db/backup.test.ts`, `tests/features/backups/backup-job.test.ts`
+
+**Interfaces:**
+- Consumes: `AppDatabase` (F8; the raw better-sqlite3 handle is `db.$client`), `KvStore` (F8), `Job` (F4), `ConfigService` (F9), `Env.DATABASE_PATH` (F2), `ctx.services.logs` (F5).
+- Produces:
+
+```ts
+// src/db/backup.ts
+export const BACKUP_KEEP = 7;
+export const BACKUP_UPLOAD_MAX_BYTES = 8 * 1024 * 1024;
+export function backupFileName(date: Date): string;                  // UTC date: "bot-2026-01-31.db"
+export function selectBackupsToDelete(files: string[], keep: number): string[]; // only names matching /^bot-\d{4}-\d{2}-\d{2}\.db$/, newest kept
+export function runBackup(sqlite: Database.Database, dir: string, now: Date, keep?: number): Promise<string>; // creates dir, skips if today's file exists, sqlite.backup(path), prunes, returns the path
+
+// src/features/backups/backup-job.ts
+export interface BackupDeps { dir: string; now(): Date; upload(filePath: string): Promise<void> }
+export function runBackupCycle(ctx: BotContext, deps: BackupDeps): Promise<{ created: boolean; uploaded: boolean }>;
+export function createBackupJob(deps: BackupDeps): Job<BotContext>;   // name "database-backup", intervalMs 3_600_000
+```
+
+- Settings: add `backups: { channelId: string | null }` (default `null`, use `.prefault({})`). Adding a field needs no migration: settings are one JSON document with defaults.
+- `runBackupCycle`: run `runBackup` (an hourly check makes a missed day get backed up soon after the bot comes back, and the "skip if today's file exists" rule prevents duplicates). Then, when `backups.channelId` is set and the KV key `backup:lastUpload` is missing or older than 7 days, upload the newest backup if it is ≤ `BACKUP_UPLOAD_MAX_BYTES` and store the time in KV; if it is bigger, send a moderation-log embed `Backup too large to upload` with its size, and store the time anyway so the warning is weekly, not hourly. Any error is logged, never thrown.
+- `upload` in production sends the file to `backups.channelId` with the message `Weekly database backup (<file name>).`.
+- The feature registers no job when `DATABASE_PATH` is `":memory:"`. Backup folder: `join(dirname(env.DATABASE_PATH), "backups")`.
+- `/config backups channel?`: sets or clears `backups.channelId`; replies `Backup channel set to <#id>.` or `Backup channel cleared.`; `formatSettingsEmbed` gains a field `Backup channel`.
+
+- [ ] **Step 1: Write failing tests**
+
+```ts
+test("file name uses the UTC date", () => {
+  expect(backupFileName(new Date("2026-01-31T23:30:00Z"))).toBe("bot-2026-01-31.db");
+});
+test("keeps the newest files and ignores others", () => {
+  const files = ["bot-2026-01-01.db", "bot-2026-01-03.db", "notes.txt", "bot-2026-01-02.db"];
+  expect(selectBackupsToDelete(files, 2)).toEqual(["bot-2026-01-01.db"]);
+});
+test("runBackup makes a readable copy once per day", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "modbot-"));
+  const { db, close } = createDatabase(join(dir, "bot.db"));
+  new CasesRepository(db).create({ type: "warn", targetId: "u", moderatorId: "m" });
+  const now = new Date("2026-02-01T10:00:00Z");
+  const path = await runBackup(db.$client, join(dir, "backups"), now);
+  await runBackup(db.$client, join(dir, "backups"), now);
+  expect(readdirSync(join(dir, "backups"))).toEqual(["bot-2026-02-01.db"]);
+  const copy = createDatabase(path);
+  expect(new CasesRepository(copy.db).countByTarget("u")).toBe(1);
+  copy.close(); close(); rmSync(dir, { recursive: true, force: true });
+});
+test("prunes to 7 files", async () => { /* run on 9 different days → 7 files remain, the 2 oldest are gone */ });
+```
+
+```ts
+// backup-job.test.ts — use a temp file database in createTestContext({ db }) and a vi.fn() upload
+test("uploads weekly only when a channel is set", async () => {
+  // no channel → uploaded false; set channel → uploaded true; run again 1 day later → false; 8 days later → true
+});
+test("too large backup is reported, not uploaded", async () => {
+  // upload never called; logs.send called with "moderation"; a second run the same day sends nothing
+});
+test("errors never escape", async () => {
+  // deps.upload rejects → runBackupCycle resolves
+});
+```
+
+- [ ] **Step 2: Run** `npx vitest run tests/db/backup.test.ts tests/features/backups` → FAIL.
+- [ ] **Step 3: Implement** `src/db/backup.ts`. Hint: better-sqlite3's `sqlite.backup(destinationPath)` returns a promise and is safe while the bot keeps writing.
+- [ ] **Step 4: Implement** the job, the settings field and `/config backups`; register `backupsFeature`.
+- [ ] **Step 5: Run** `npm run check` → PASS.
+- [ ] **Step 6: Manual check:** start the bot locally → `data/backups/bot-<today>.db` appears; `/config backups #staff-backups` → the file is posted within the hour (temporarily set `intervalMs` to 10 000 to test, then revert).
+- [ ] **Step 7: Commit** `feat: add daily database backups with weekly off-site copy`.
+
+---
+
 ## Phase 2 (P2) exit criteria
 
 - [ ] Full modmail round trip (open, relay both ways, internal notes, close with transcript) works on the test server.
 - [ ] Role menus publish, update and toggle roles; dangerous roles are refused.
-- [ ] `docs/commands.md` sections "Modmail" and "Role menus" complete.
+- [ ] Daily backups appear in `data/backups/`, and the weekly copy reaches the backup channel.
+- [ ] `docs/commands.md` sections "Modmail" and "Role menus", and `/config backups`, complete.

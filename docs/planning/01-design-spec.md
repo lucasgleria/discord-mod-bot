@@ -36,7 +36,7 @@ text) is written in English.
 | Tests | `vitest` |
 | Lint + format | `@biomejs/biome` |
 | Package manager | npm |
-| Hosting | Linux VPS, Docker + Docker Compose: Oracle Cloud Always Free (see §10.1) |
+| Hosting | Wispbyte free plan, Node.js server (see §10.1) |
 | Source control | Private GitHub repo, PRs, GitHub Actions CI |
 
 ## 4. Architecture
@@ -92,7 +92,7 @@ Rules:
 - The bot's role must sit **above** every role it moderates or assigns.
 - Commands are registered **guild-scoped** on every startup (idempotent bulk overwrite).
 - Each developer has a personal **dev bot application** and token; both share a
-  private **test server**. The production token exists only on the VPS.
+  private **test server**. The production token exists only on the Wispbyte server.
 
 ## 6. Configuration
 
@@ -146,6 +146,7 @@ escalation:
            {threshold: 7, action: "ban"} ]
 modmail: { enabled: false, categoryId: null, anonymousReplies: true }
 appeals: { enabled: false, channelId: null, cooldownDays: 30 }
+backups: { channelId: null }              private staff channel for the weekly off-site copy
 ```
 
 Automod `action` is one of `"delete" | "warn" | "timeout"`. The offending message is
@@ -324,7 +325,8 @@ removes rules and sets the decay. Thresholds are unique integers 1–50.
 ### 8.11 Config command
 
 `/config view` shows all settings; `/config logs <type> <channel|none>`;
-`/config roles <mod|admin> <add|remove> <role>`; `/config dm-on-punish <on|off>` (admin).
+`/config roles <mod|admin> <add|remove> <role>`; `/config dm-on-punish <on|off>`;
+`/config backups <channel|none>` (admin).
 
 ## 9. Error handling
 
@@ -336,44 +338,64 @@ removes rules and sets the decay. Thresholds are unique integers 1–50.
 
 ## 10. Operations
 
-- Docker image on `node:22-bookworm-slim`, runs as a non-root user.
-- `docker-compose.yml`: `restart: unless-stopped`, `env_file: .env`, volume `./data:/app/data`.
+- **Production host:** one Wispbyte free server running Node.js (see §10.1). No Docker.
+- **Build:** `npm run build` bundles `src/` into `dist/index.js` (dependencies stay external).
+- **Release package:** pushing a tag `v*` runs `.github/workflows/release.yml`, which runs
+  `npm run check`, builds, and attaches `modbot-<tag>.zip` (`dist/`, `drizzle/`,
+  `package.json`, `package-lock.json`) to a GitHub Release.
+- **Deploy:** stop the server in the Wispbyte panel, upload the release zip and extract it
+  over the old files (`data/` and `.env` are never in the zip, so they are kept), run
+  `npm ci --omit=dev`, start the server. Startup command: `node dist/index.js`.
+- **Secrets:** the bot calls `process.loadEnvFile()` at startup when a `.env` file exists, so
+  the token can live in a `.env` file on the server or in the panel's environment variables.
+- **Memory budget:** the free plan has 512 MB; the bot's memory use must stay under 350 MB.
 - Migrations run automatically at startup.
-- Daily SQLite backup on the VPS (cron, `sqlite3 .backup`), 14 days kept.
+- **Backups** (no cron on the host, so the bot does it itself): a scheduled job writes
+  `data/backups/bot-YYYY-MM-DD.db` once a day with SQLite's online backup API and keeps the 7
+  newest files. Once a week it also uploads the newest backup to `backups.channelId` (a
+  private staff channel) as an off-site copy, when it is 8 MB or smaller.
 - CI on every PR: `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`.
 - `main` is protected: one approval from the other person and green CI required.
-- Deploy: `git pull && docker compose up -d --build` on the VPS via `scripts/deploy.sh`.
 
 ### 10.1 Hosting choice: zero cost
 
-The project has no budget: it must run for free until there is a reason to pay. The VPS is
-an **Oracle Cloud Infrastructure (OCI) Always Free** instance.
+The project has no budget: it must run for free until there is a reason to pay. Production
+runs on the **Wispbyte free plan** (https://wispbyte.com).
 
-- Shape: `VM.Standard.A1.Flex` (ARM, Ampere), 1 OCPU and 6 GB RAM, Ubuntu 24.04, default
-  boot volume. This is well inside the Always Free limits (4 OCPU, 24 GB RAM, 200 GB block
-  storage in total), so nothing is ever billed.
-- Fallback if A1 has no capacity in the home region: `VM.Standard.E2.1.Micro` (x86, 1 GB RAM,
-  also Always Free) with a 2 GB swap file so `docker compose up --build` does not run out of
-  memory.
-- ARM is fine for this stack: `node:22-bookworm-slim` is multi-arch, and the image is built on
-  the VPS itself, so `better-sqlite3` gets the right native binary.
-- Sign-up asks for a credit card to verify identity; Always Free resources are not charged.
-  Rule: never create a resource that is not marked "Always Free", and set a budget alert at
-  any amount above zero.
-- The home region is chosen at sign-up and cannot be changed (São Paulo or Vinhedo are the
-  closest). A1 capacity can be scarce; if creating the instance fails with "out of capacity",
-  retry later or use the E2.1.Micro fallback.
-- Risk: Oracle may stop Always Free instances it considers idle (very low CPU, network and
-  memory use over 7 days), and a moderation bot is mostly idle. Mitigations: the bot keeps
-  running if the instance is restarted (`restart: unless-stopped`); daily backups make a
-  rebuild cheap; upgrading the account to Pay As You Go removes idle reclamation and still
-  costs nothing while only Always Free resources are used. Check Oracle's current Always Free
-  terms before provisioning, as they can change.
-- Oracle's Ubuntu images ship their own `iptables` rules and every subnet has a security
-  list. Inbound traffic is restricted there (SSH only); `ufw` is not used on OCI.
-- Moving to a paid VPS later needs no code change: the deploy is plain Ubuntu + Docker.
-  Provision the new server with the same steps, copy `.env` and the latest backup, run
-  `scripts/deploy.sh`, then delete the OCI instance.
+What the free plan offers (from wispbyte.com, checked 2026-12-10; re-check before deploying,
+terms can change):
+- 512 MB RAM and 1 GB disk for €0, no credit card.
+- Online 24/7, no hibernation. **The account owner must log in at least once every 14 days**,
+  or the server is stopped.
+- Each project runs in its own container; Node.js is supported; 2FA is available.
+- Free servers run in Bacău, Romania. Latency does not matter for a moderation bot.
+- Fair use: one free account per person, no extra accounts to get more resources, and **one
+  Discord bot per server**. Our single production bot fits. Developers run their dev bots on
+  their own machines, never on the Wispbyte server.
+- Since 2026-10-31 servers are managed in Wispbyte's own client panel (they left Pterodactyl).
+
+Not confirmed yet; checked in Phase 0 task F12 before any feature work depends on it:
+- Node.js 22 can be selected.
+- `better-sqlite3` installs (it needs a prebuilt native binary or build tools).
+- Files written to `data/` survive a stop/start and a redeploy.
+- How files are uploaded (file manager, SFTP or Git), whether the panel restarts the bot after
+  a crash, and whether the stop button sends SIGTERM.
+- Whether the panel lets the owner add the second developer as a sub-user.
+
+If `better-sqlite3` cannot be installed or `data/` is not persistent, stop and revisit this
+section before building more features.
+
+Rules that follow from the plan:
+- The Wispbyte account belongs to P1, has 2FA on, and is never shared by password. If the
+  panel supports sub-users, P2 is added as one. P1 keeps a recurring reminder to log in every
+  13 days; P2 reminds P1 if the bot goes offline.
+- Disk budget: `node_modules`, `dist/`, the database and 7 backups must stay well under 1 GB.
+- Risks: a missed login stops the bot (the reminder and staff noticing it offline mitigate
+  this); the free tier could change or end (the weekly off-site backup plus the release zip
+  make moving cheap).
+- **Plan B:** Oracle Cloud Always Free or a paid VPS later. Moving needs no code change: any
+  Linux machine with Node.js 22 runs the same release zip with the same `.env` and the latest
+  backup.
 
 ## 11. Documentation
 
