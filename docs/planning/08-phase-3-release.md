@@ -37,12 +37,12 @@
 
 - [ ] **Step 1: Create the production Discord application** (separate from both dev bots), enable the two privileged intents, and invite it to the real server with the permissions from spec §5.
 - [ ] **Step 2: Reuse the F12 server for production** (the free plan runs one bot per server): stop it, delete the `data/` folder left over from the smoke test, and replace `.env` with the production token and the real server's IDs (`NODE_ENV=production`).
-- [ ] **Step 3: Deploy the latest release:** push a tag (for example `v0.4.0`) → download `modbot-<tag>.zip` from the GitHub Release → upload and extract it on the server → confirm the zip has no `data/` or `.env` → `npm ci --omit=dev` → start.
+- [ ] **Step 3: Deploy the latest release:** push a tag (for example `v0.4.0`) → download `modbot-<tag>.zip` from the GitHub Release → upload and extract it on the server → confirm the zip has no `data/` or `.env` → `npm ci --omit=dev --ignore-scripts` → start.
 - [ ] **Step 4: Verify:** the console shows `ready`; `/ping` answers on the real server; after 10 minutes the panel shows memory under 350 MB.
 - [ ] **Step 5: Backups:** `/config backups #staff-backups` (a channel only admins can see) → within the hour `data/backups/bot-<today>.db` exists in the file manager and the first weekly copy is posted to the channel.
 - [ ] **Step 6: Keep it online:** P1 confirms the 13-day login reminder; if the panel supports sub-users, add P2. Agree in the staff channel that anyone who sees the bot offline pings P1.
 - [ ] **Step 7: Restore drill** (documented): download the latest backup, stop the server, upload it as `data/bot.db`, delete `data/bot.db-wal` and `data/bot.db-shm`, start, `/config view` shows the backed-up settings.
-- [ ] **Step 8: Finish `docs/deployment.md`:** account and 2FA, the login rule, deploying a release, logs (panel console), backups and restore, rotating the token, and moving to another host (plan B in spec §10.1: any Linux machine with Node.js 22, the same release zip, `.env` and latest backup).
+- [ ] **Step 8: Finish `docs/deployment.md`:** account and 2FA, the login rule, deploying a release, logs (panel console), backups and restore, rotating the token, and moving to another host (plan B in spec §10.1: any Linux machine with Node.js 24, the same release zip, `.env` and latest backup).
 - [ ] **Step 9: Commit** `docs: complete the Wispbyte deployment guide`.
 
 ---

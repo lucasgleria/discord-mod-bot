@@ -6,14 +6,14 @@
 
 **Architecture:** P1 builds the framework (env, logger, permissions, command/component/event routing, scheduler, client, release packaging and a smoke deploy to Wispbyte). P2 builds persistence (database, schema, settings, cases) and the first real command, `/config`. Features talk only through `src/core/contracts.ts`.
 
-**Tech Stack:** Node.js 22, TypeScript 5 (strict, ESM, `moduleResolution: "Bundler"`), discord.js 14, better-sqlite3, drizzle-orm/drizzle-kit, zod, pino, vitest, biome, tsup, tsx.
+**Tech Stack:** Node.js 24, TypeScript 5 (strict, ESM, `moduleResolution: "Bundler"`), discord.js 14, better-sqlite3, drizzle-orm/drizzle-kit, zod, pino, vitest, biome, tsup, tsx.
 
 **Spec:** [01-design-spec.md](01-design-spec.md)
 
 ## Global Constraints
 
 - All code, comments, identifiers, commit messages, docs and bot-visible text are in English.
-- Node.js `>=22`; `"type": "module"`; TypeScript `strict: true`, `noUncheckedIndexedAccess: true`.
+- Node.js `>=24`; `"type": "module"`; TypeScript `strict: true`, `noUncheckedIndexedAccess: true`.
 - No relative-import `.js` extensions: dev runs through `tsx`, build through `tsup` (bundles `src/index.ts`, dependencies external).
 - Client default `allowedMentions: { parse: [] }`.
 - Every settings field has a default; `SettingsSchema.parse({})` must equal spec §6.2 values.
@@ -43,7 +43,7 @@ F1 must merge before anyone else starts. If P2 is behind when P1 reaches F5, P1 
 ### Task F1 [P1]: Repository scaffold, tooling and CI
 
 **Files:**
-- Create: `package.json`, `tsconfig.json`, `biome.json`, `vitest.config.ts`, `tsup.config.ts`, `drizzle.config.ts`, `.gitignore`, `.env.example`, `.nvmrc` (`22`), `.github/workflows/ci.yml`, `.github/pull_request_template.md`, `CONTRIBUTING.md`, `src/index.ts`, `tests/smoke.test.ts`
+- Create: `package.json`, `tsconfig.json`, `biome.json`, `vitest.config.ts`, `tsup.config.ts`, `drizzle.config.ts`, `.gitignore`, `.gitattributes`, `.npmrc`, `.env.example`, `.nvmrc` (`24`), `.github/workflows/ci.yml`, `.github/pull_request_template.md`, `CONTRIBUTING.md`, `src/index.ts`, `tests/smoke.test.ts`
 - Modify: `README.md` (already written during planning)
 
 **Interfaces:**
@@ -51,7 +51,7 @@ F1 must merge before anyone else starts. If P2 is behind when P1 reaches F5, P1 
   `dev` (`tsx watch src/index.ts`), `build` (`tsup`), `start` (`node dist/index.js`), `lint` (`biome check .`), `format` (`biome check --write .`), `typecheck` (`tsc --noEmit`), `test` (`vitest run`), `test:watch` (`vitest`), `check` (`npm run lint && npm run typecheck && npm test`), `db:generate` (`drizzle-kit generate`).
 
 - [ ] **Step 1: Initialise the project** — `npm init -y`, then install runtime deps `discord.js better-sqlite3 drizzle-orm zod pino` and dev deps `typescript tsx tsup vitest @biomejs/biome drizzle-kit pino-pretty @types/node @types/better-sqlite3`.
-- [ ] **Step 2: Write config files.** `tsconfig.json`: `target ES2023`, `module ESNext`, `moduleResolution Bundler`, `strict`, `noUncheckedIndexedAccess`, `esModuleInterop`, `skipLibCheck`, `include ["src","tests"]`. `vitest.config.ts`: `include: ["tests/**/*.test.ts"]`, `environment: "node"`. `tsup.config.ts`: entry `src/index.ts`, format `esm`, target `node22`, `clean: true`. `drizzle.config.ts`: dialect `sqlite`, schema `src/db/schema.ts`, out `drizzle`. `.gitignore`: `node_modules`, `dist`, `data`, `.env`, `*.db*`. `.env.example`: every key from spec §6.1 with empty or default values.
+- [ ] **Step 2: Write config files.** `tsconfig.json`: `target ES2023`, `module ESNext`, `moduleResolution Bundler`, `strict`, `noUncheckedIndexedAccess`, `esModuleInterop`, `skipLibCheck`, `include ["src","tests"]`. `vitest.config.ts`: `include: ["tests/**/*.test.ts"]`, `environment: "node"`. `tsup.config.ts`: entry `src/index.ts`, format `esm`, target `node24`, `clean: true`. `drizzle.config.ts`: dialect `sqlite`, schema `src/db/schema.ts`, out `drizzle`. `.gitignore`: `node_modules`, `dist`, `data`, `.env`, `*.db*`. `.env.example`: every key from spec §6.1 with empty or default values.
 - [ ] **Step 3: Write the smoke test** `tests/smoke.test.ts`: `expect(1 + 1).toBe(2)`; `src/index.ts`: `console.log("bot starting")`.
 - [ ] **Step 4: Run** `npm run check` → Expected: lint clean, typecheck clean, 1 test passed.
 - [ ] **Step 5: CI** `.github/workflows/ci.yml`: on `pull_request` and push to `main`; `actions/setup-node` with `node-version-file: .nvmrc` and npm cache; steps `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`.
@@ -706,10 +706,10 @@ Proves the free host can run this stack **before** any feature depends on it (sp
   - `docs/deployment.md` (first version): how to create the server, upload and extract a release, install dependencies, set `.env`, start, read logs, and the answers to the checks below.
 
 - [ ] **Step 1: Write `release.yml`**, push it with tag `v0.1.0-rc.1` → Expected: a GitHub Release with `modbot-v0.1.0-rc.1.zip` attached.
-- [ ] **Step 2: Create the Wispbyte account** (P1 owns it): turn on 2FA; set a recurring 13-day login reminder. Create one free Node.js server; pick Node 22 if the panel offers a version choice.
-- [ ] **Step 3: Deploy the release:** upload the zip (file manager, SFTP or Git: use what the panel offers), extract it into the server root, run `npm ci --omit=dev`, create `.env` with **your dev bot's** token and the test server IDs (`NODE_ENV=production`), set the startup command to `node dist/index.js`, start.
+- [ ] **Step 2: Create the Wispbyte account** (P1 owns it): turn on 2FA; set a recurring 13-day login reminder. Create one free Node.js server; pick Node 24 if the panel offers a version choice.
+- [ ] **Step 3: Deploy the release:** upload the zip (file manager, SFTP or Git: use what the panel offers), extract it into the server root, run `npm ci --omit=dev --ignore-scripts`, create `.env` with **your dev bot's** token and the test server IDs (`NODE_ENV=production`), set the startup command to `node dist/index.js`, start.
 - [ ] **Step 4: Check each open question from spec §10.1 and record the answer in `docs/deployment.md`:**
-  - Node version actually used (`node -v` in the console or the startup log) → Expected: 22.x.
+  - Node version actually used (`node -v` in the console or the startup log) → Expected: 24.x.
   - `better-sqlite3` installed and the bot logs `ready` → `/ping` answers on the test server.
   - Persistence: `/config logs moderation #mod-log`, stop and start the server, `/config view` → still set.
   - Redeploy keeps data: upload and extract the same zip again → setting still there.

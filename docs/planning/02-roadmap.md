@@ -21,18 +21,18 @@ framework and architecture. **P2** is the beginner, and P2's tasks carry more gu
 
 ```
 F1 scaffold (P1) ─┬─> F2..F6 (P1) ──> F12 Wispbyte smoke deploy (P1, needs F11)
-                  └─> F7..F10 (P2) ──> F11 /config (P2, also needs F4)
-F4 contracts + router (P1) ──> every command/handler task in phases 1–2
+                  └─> F7..F10 (P2) ──> F11 /config (P2, also needs F5)
+F5 contracts + router (P1) ──> every command/handler task in phases 1–2
 F8 schema (P2) ──> every repository task in phases 1–2
 Phase 0 merged and F12 passed ──> Phase 1 (P1 and P2 in parallel)
-P1 M1 ModerationService (real) ── not blocking: P2 codes against the F4 interface + fakes
+P1 M1 ModerationService (real) ── not blocking: P2 codes against the F5 interface + fakes
 Phase 1 merged ──> Phase 2 (P1 and P2 in parallel)
 Phase 2 merged ──> Phase 3
 ```
 
 Sync points (short call, both people):
 1. **After F1 merges** (day 1): walk through the repo layout, scripts, and PR flow together.
-2. **After F4 merges**: P1 explains `contracts.ts`, `BotContext`, how to write a command and a test with fakes.
+2. **After F5 merges**: P1 explains `contracts.ts`, `BotContext`, how to write a command and a test with fakes.
 3. **End of Phase 0, 1 and 2**: demo on the test server, merge, tag `v0.1.0`, `v0.2.0`, `v0.3.0`.
 
 While waiting for F1, P2 does **F0** (below) and reads the discord.js guide sections on
@@ -42,8 +42,8 @@ slash commands, buttons and modals.
 
 - [ ] Each person creates a personal **dev bot application** at https://discord.com/developers/applications, enables the **Server Members** and **Message Content** privileged intents, and keeps the token private.
 - [ ] P1 creates a private **test server**, invites both dev bots with the permissions listed in spec §5, and creates roles `Admin`, `Moderator`, `Member`, `Muted-Test`, plus a second account or friend to act as a target.
-- [ ] P1 creates the private GitHub repo `discord-moderation-bot` and adds P2 as collaborator.
-- [ ] Both install Node.js 22 LTS, Git, and VS Code with the Biome extension. No Docker is needed: production runs on Wispbyte as a plain Node.js app (spec §10).
+- [ ] P1 creates the public GitHub repo `discord-mod-bot` (branch protection is free only on public repos) and adds P2 as collaborator.
+- [ ] Both install Node.js 24 LTS, Git, and VS Code with the Biome extension. No Docker is needed: production runs on Wispbyte as a plain Node.js app (spec §10).
 
 ## Git workflow (applies to every task)
 
