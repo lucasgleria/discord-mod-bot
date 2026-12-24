@@ -2,7 +2,7 @@
 
 A self-hosted Discord bot that handles all moderation for a single private server: moderation commands with a full case history, automatic message filtering, logging, raid protection, member verification, automatic warning escalation, modmail tickets, ban appeals and self-assignable role menus.
 
-> **Status: planning complete, development not started.** The design and the step-by-step implementation plans are in [`docs/planning/`](docs/planning/). Start with the [documentation index](docs/README.md).
+> **Status: Phase 0 (foundation) in progress.** The design and the step-by-step implementation plans are in [`docs/planning/`](docs/planning/). Start with the [documentation index](docs/README.md).
 
 ## Features
 
@@ -23,7 +23,7 @@ A self-hosted Discord bot that handles all moderation for a single private serve
 
 ## Tech stack
 
-- **Runtime:** Node.js 22 LTS, TypeScript (strict)
+- **Runtime:** Node.js 24 LTS, TypeScript (strict)
 - **Discord:** discord.js v14 (slash commands, buttons, modals)
 - **Data:** SQLite with better-sqlite3 and drizzle-orm
 - **Quality:** Vitest (test-driven development), Biome (lint and format), GitHub Actions CI
@@ -49,11 +49,19 @@ Work happens on one branch per task (`p1/<task-id>-<slug>` or `p2/<task-id>-<slu
 
 ## Getting started
 
-Development has not started yet. Task F1 replaces this section with the real setup commands. Until then:
+You need [Node.js 24](https://nodejs.org) and Git.
 
-1. Read the [design spec](docs/planning/01-design-spec.md) and the [roadmap](docs/planning/02-roadmap.md).
-2. Complete **F0: Developer setup** in the roadmap: create your own dev bot application, join the shared test server, install Node.js 22 and Git.
-3. Pick up your first task in [Phase 0](docs/planning/03-phase-0-foundation.md): P1 starts with **F1**; P2 starts with **F7** once F1 is merged.
+```bash
+git clone https://github.com/lucasgleria/discord-mod-bot.git
+cd discord-mod-bot
+npm ci
+npm run check
+npm run dev
+```
+
+For now `npm run dev` only prints `bot starting`; the bot connects to Discord from task F6 on. Before that task, copy `.env.example` to `.env` and fill in your own dev bot's token and IDs.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the commands and the pull request workflow, then pick up your next task in [Phase 0](docs/planning/03-phase-0-foundation.md).
 
 ## Documentation
 
@@ -63,7 +71,7 @@ All documentation is in English and indexed in [`docs/README.md`](docs/README.md
 
 <div align="center">
 
-<a href="https://buymeacoffee.com/lucasleria"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1200&color=F59E0B&center=true&vCenter=true&width=420&lines=Gostou+do+projeto%3F;Me+pague+um+caf%C3%A9+%E2%98%95" alt="Gostou do projeto? Me pague um café"></a>
+<a href="https://buymeacoffee.com/lucasleria"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1200&color=F59E0B&center=true&vCenter=true&width=420&lines=Enjoying+the+project%3F;Buy+me+a+coffee+%E2%98%95" alt="Enjoying the project? Buy me a coffee"></a>
 
 <a href="https://buymeacoffee.com/lucasleria" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" height="50"></a>
 

@@ -26,7 +26,7 @@ text) is written in English.
 
 | Concern | Choice |
 |---|---|
-| Runtime | Node.js 22 LTS |
+| Runtime | Node.js 24 LTS |
 | Language | TypeScript 5, `strict: true`, ES modules |
 | Discord library | discord.js v14 (latest 14.x at project start) |
 | Database | SQLite through `better-sqlite3` (synchronous) |
@@ -345,7 +345,7 @@ removes rules and sets the decay. Thresholds are unique integers 1–50.
   `package.json`, `package-lock.json`) to a GitHub Release.
 - **Deploy:** stop the server in the Wispbyte panel, upload the release zip and extract it
   over the old files (`data/` and `.env` are never in the zip, so they are kept), run
-  `npm ci --omit=dev`, start the server. Startup command: `node dist/index.js`.
+  `npm ci --omit=dev --ignore-scripts`, start the server. Startup command: `node dist/index.js`.
 - **Secrets:** the bot calls `process.loadEnvFile()` at startup when a `.env` file exists, so
   the token can live in a `.env` file on the server or in the panel's environment variables.
 - **Memory budget:** the free plan has 512 MB; the bot's memory use must stay under 350 MB.
@@ -375,7 +375,7 @@ terms can change):
 - Since 2026-10-31 servers are managed in Wispbyte's own client panel (they left Pterodactyl).
 
 Not confirmed yet; checked in Phase 0 task F12 before any feature work depends on it:
-- Node.js 22 can be selected.
+- Node.js 24 can be selected.
 - `better-sqlite3` installs (it needs a prebuilt native binary or build tools).
 - Files written to `data/` survive a stop/start and a redeploy.
 - How files are uploaded (file manager, SFTP or Git), whether the panel restarts the bot after
@@ -394,7 +394,7 @@ Rules that follow from the plan:
   this); the free tier could change or end (the weekly off-site backup plus the release zip
   make moving cheap).
 - **Plan B:** Oracle Cloud Always Free or a paid VPS later. Moving needs no code change: any
-  Linux machine with Node.js 22 runs the same release zip with the same `.env` and the latest
+  Linux machine with Node.js 24 runs the same release zip with the same `.env` and the latest
   backup.
 
 ## 11. Documentation
